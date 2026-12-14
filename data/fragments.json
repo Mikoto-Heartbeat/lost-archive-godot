@@ -1,0 +1,34 @@
+{
+  "_説明": "カケラと能力の表。一文（line）は仮。みことさんの言葉に差し替える前提。",
+  "fragments": {
+    "door":      { "name": "閉じた扉",       "hint": "階段からいちばん遠い部屋に、ひっそり落ちている" },
+    "steps":     { "name": "小さな足音",     "hint": "敵に気づかれないまま、部屋を通り抜けると" },
+    "letter":    { "name": "濡れた手紙",     "hint": "強い雨の中で、しばらく立ち止まっていると" },
+    "lens":      { "name": "割れた虫めがね", "hint": "化けたものの正体を、噛まれずに暴くと" },
+    "window":    { "name": "灯りのない窓",   "hint": "行き止まりの通路の先に" },
+    "rainsound": { "name": "雨音",           "hint": "雨の強敵がいるフロアから、逃げ切ると" }
+  },
+  "fragment_order": ["door", "steps", "letter", "lens", "window", "rainsound"],
+  "abilities": [
+    { "id": "peek", "name": "のぞき見", "recipe": ["door", "steps", "lens"],
+      "hint": "扉の向こうが気になる",
+      "effect": "壁の向こうでも、近く（8マス以内）の敵の影が見える。",
+      "line": "扉の向こうに、いつも誰かがいる気がしていた。" },
+    { "id": "grope", "name": "手さぐり", "recipe": ["letter", "lens", "window"],
+      "hint": "触れれば分かる",
+      "effect": "ナゾの本を読む前に、何が起きるか分かる。",
+      "line": "手紙のインクはにじんでいたけれど、指先は覚えていた。" },
+    { "id": "shelter", "name": "雨宿り", "recipe": ["letter", "rainsound", "door"],
+      "hint": "雨がやむまで、ここで",
+      "effect": "雨の強敵が来るまでのターンが、どのフロアでも100延びる。",
+      "line": "雨がやむまで、ここで待ってる。そう言ったのは、どっちだったっけ。" },
+    { "id": "hide", "name": "かくれんぼ", "recipe": ["steps", "window", "rainsound"],
+      "hint": "見つからないように",
+      "effect": "Hキーで5ターンの間、敵から見えなくなる。1フロアに1回。",
+      "line": "見つけてくれるって、信じていたから隠れられた。" },
+    { "id": "umbrella", "name": "約束の傘", "recipe": ["door", "letter", "steps"], "secret": true,
+      "hint": "約束の、その先",
+      "effect": "作った瞬間に雨の強敵が消え、以後、雨の強敵が来るまでのターンが2倍になる。",
+      "line": "一本の傘に二人で入った日。塔のてっぺんで、また会おうと約束した。" }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "_説明": "調整したい数値はすべてここ。ゲーム中に F5 を押すと読み直して即反映する（デバッグモード時）。",
+  "player": {
+    "_説明": "【最初のHP】【最初の攻撃力】【持ち物の上限】【足踏みで何ターンに1回HPが戻るか】",
+    "hp": 30,
+    "atk": 4,
+    "inventory_max": 8,
+    "wait_heal_every": 3,
+    "start_items": ["herb", "stone", "stone"]
+  },
+  "level_exp": [0, 6, 16, 30, 50, 80, 120, 170],
+  "level_up": { "max_hp": 5, "atk": 1 },
+  "attack_random_max": 2,
+  "rain_warning": 80,
+  "awareness": {
+    "_説明": "【必ず気づく距離】【離れているとき毎ターン気づく確率】【部屋の外で気づく距離】",
+    "sure_dist": 2,
+    "chance": 0.25,
+    "corridor_dist": 3
+  },
+  "confusion_turns": 4,
+  "hide_turns": 5,
+  "peek_range": 8,
+  "shelter_bonus": 100,
+  "enemies": {
+    "tsutsuki": { "name": "ツツキ", "glyph": "ツ", "color": "#e8a64a", "hp": 8, "atk": 3, "exp": 3, "speed": 2, "image": "tsutsuki", "desc": "1ターンに2回動き、囲みに来る。" },
+    "nozokime": { "name": "ノゾキメ", "glyph": "ノ", "color": "#b48cff", "hp": 12, "atk": 2, "exp": 5, "speed": 1, "image": "nozokime", "desc": "2〜5マス先から視線を予告する。角に隠れればかわせる。", "gaze_min": 2, "gaze_max": 5, "gaze_cooldown": 5 },
+    "aketagari": { "name": "アケタガリ", "glyph": "ア", "color": "#ff6b6b", "hp": 16, "atk": 6, "exp": 8, "speed": 1, "image": "aketagari", "desc": "アイテムに化けて待つ。投げ物で先に暴ける。" },
+    "mizukage": { "name": "ミズカゲ（雨）", "glyph": "雨", "color": "#5fa8ff", "hp": 999, "atk": 9, "exp": 0, "speed": 1, "image": "mizukage", "desc": "倒せない。逃げるしかない。", "invincible": true }
+  },
+  "items": {
+    "herb": { "name": "薬草", "glyph": "草", "color": "#7ad97a", "desc": "HPを15回復する。満タンなら最大HP+2", "heal": 15 },
+    "stone": { "name": "投げ石", "glyph": "石", "color": "#c9c2b0", "desc": "投げると5ダメージ。化けたものを暴ける", "damage": 5 },
+    "wand": { "name": "ふきとばしの杖", "glyph": "杖", "color": "#ffd166", "desc": "向いている方向の敵を3マス吹き飛ばす", "charges": 3, "push": 3, "wall_damage": 4 },
+    "scroll": { "name": "目くらましの巻物", "glyph": "巻", "color": "#9ad0ff", "desc": "見えている敵を2ターン止める", "stun": 2 },
+    "book": { "name": "ナゾの本", "glyph": "本", "color": "#f2a1d0", "desc": "読むまで何が起きるか分からない" }
+  },
+  "item_table": ["herb", "herb", "stone", "stone", "stone", "wand", "scroll", "book", "book"],
+  "throw_range": 10,
+  "floors": [
+    { "enemies": { "tsutsuki": 4 }, "items": 5, "rain_limit": 320, "intro": "灰色の1階。どこかで、小さな足音がした。",
+      "trace": "床に、小さな足跡がある。上へ、続いている。" },
+    { "enemies": { "tsutsuki": 3, "nozokime": 2 }, "items": 5, "rain_limit": 280, "intro": "2階。窓のない壁の向こうで、雨が鳴っている。",
+      "trace": "壁に、雨のしみ。……人の形にも、見える。", "memory": "brother1" },
+    { "enemies": { "tsutsuki": 2, "nozokime": 2, "aketagari": 2 }, "items": 6, "rain_limit": 240, "intro": "3階。落ちている物が、こちらを見ている気がする。",
+      "trace": "足跡が、ここで一度、立ち止まっている。" },
+    { "enemies": { "tsutsuki": 3, "nozokime": 2, "aketagari": 2 }, "items": 6, "rain_limit": 170, "intro": "4階。雨音が近い。上へ、急がないと。",
+      "trace": "耳に髪をかける影が、壁をかすめた。", "memory": "brother2" }
+  ]
+}
