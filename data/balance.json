@@ -22,6 +22,12 @@
   "hide_turns": 5,
   "peek_range": 8,
   "shelter_bonus": 100,
+  "floor_color_per_fragment": 0.34,
+  "tutorial": {
+    "_説明": "【チュートリアルの1階だけ、雨が来るターン】【1階に置く教え役のノゾキメの数】。1階では倒れない（HP1で踏みとどまる）",
+    "rain_limit_1f": 180,
+    "nozokime_1f": 1
+  },
   "enemies": {
     "tsutsuki": { "name": "ツツキ", "glyph": "ツ", "color": "#e8a64a", "hp": 8, "atk": 3, "exp": 3, "speed": 2, "image": "tsutsuki", "desc": "1ターンに2回動き、囲みに来る。" },
     "nozokime": { "name": "ノゾキメ", "glyph": "ノ", "color": "#b48cff", "hp": 12, "atk": 2, "exp": 5, "speed": 1, "image": "nozokime", "desc": "2〜5マス先から視線を予告する。角に隠れればかわせる。", "gaze_min": 2, "gaze_max": 5, "gaze_cooldown": 5 },

@@ -12,6 +12,9 @@ const MOVE_TIME := 0.07  # 1マス動く時間。遅さは罪なので短く
 var game: Game
 var font: Font
 var tex_floor: Texture2D
+## 色のある床。灰色の床の上に、color_amount の濃さで重ねる（カケラを拾うたびに色づく）
+var tex_floor_color: Texture2D
+var color_amount := 0.0
 var tex_bg: Texture2D
 var debug_reveal := false
 
@@ -94,6 +97,7 @@ func on_event(e: Dictionary) -> void:
 			_disp.erase(0)
 		"floor":
 			snap_all()
+			color_amount = 0.0
 
 
 func _id_at(p: Vector2i) -> int:
@@ -120,6 +124,8 @@ func _process(delta: float) -> void:
 		return
 	if game == null:
 		return
+	# 床の色づきは、目標の濃さへゆっくり寄せる（ふわっと色が戻る）
+	color_amount = move_toward(color_amount, game.floor_color, delta * 0.5)
 	var step := delta / MOVE_TIME * T
 	_move_disp(0, _cell(game.player.pos), step)
 	for e in game.enemies:
@@ -201,6 +207,8 @@ func _draw() -> void:
 				if tex_floor:
 					var src := Rect2((x % 4) * 64, (y % 4) * 64, 64, 64)
 					draw_texture_rect_region(tex_floor, r, src, floor_tint)
+					if tex_floor_color and color_amount > 0.0:
+						draw_texture_rect_region(tex_floor_color, r, src, Color(floor_tint, color_amount))
 				else:
 					draw_rect(r, Color(0.4, 0.4, 0.42))
 			else:

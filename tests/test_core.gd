@@ -19,6 +19,7 @@ func _initialize() -> void:
 	test_rules()
 	test_fragments()
 	test_story()
+	test_tutorial()
 	bot()
 	print("テスト: %d 件成功 / %d 件失敗" % [passed, failed])
 	quit(1 if failed > 0 else 0)
@@ -189,6 +190,59 @@ func test_story() -> void:
 	g.seen_talks["brother2"] = true
 	g.enter_floor(3)
 	check("見た場面は二度置かない", g.memory_pickups.is_empty())
+
+
+func test_tutorial() -> void:
+	var g := Game.new(12)
+	check("ふだんはチュートリアルなし・部品は全部出る", not g.tutorial and g.ui_unlocked("enemy") and g.ui_unlocked("clock"))
+	check("ふだんの1階にノゾキメはいない", not g.enemies.any(func(e): return e.kind == "nozokime"))
+	g = Game.new(12, false, true)
+	var ev := g.take_events()
+	check("チュートリアル: 最初は「歩く」だけ", ev.filter(func(e): return e.type == "tutorial").map(func(e): return e.id) == ["walk"])
+	check("チュートリアル: 1階に教え役のノゾキメ", g.enemies.any(func(e): return e.kind == "nozokime"))
+	check("チュートリアル: 最初は敵の欄・ログ・アーカイブ・時計を隠す", not g.ui_unlocked("enemy") and not g.ui_unlocked("log") and not g.ui_unlocked("archive") and not g.ui_unlocked("clock"))
+	check("チュートリアル: 1階は雨が早い", g.rain_limit() == int(DB.bal.tutorial.rain_limit_1f))
+	# 順番を守る：ノゾキメを教える前に、カケラは教えない
+	g.fragments["door"] = true
+	g.act({"type": "wait"})
+	check("順番を飛ばさない", not g.tut_done.has("kakera"))
+	# ノゾキメの隣に立つ → ノゾキメ → 次のターンに戦う → 次にカケラ
+	var nz: Game.Enemy = g.enemies.filter(func(e): return e.kind == "nozokime")[0]
+	g.enemies = [nz]
+	for d in Game.DIRS:
+		if g.is_free(nz.pos.x + d.x, nz.pos.y + d.y):
+			g.player.pos = nz.pos + d
+			break
+	nz.stun = 9
+	var got := []
+	for i in 3:
+		g.act({"type": "wait"})
+		for e in g.take_events():
+			if e.type == "tutorial":
+				got.append(e.id)
+	check("1回に1つずつ: ノゾキメ→戦う→カケラ", got == ["nozokime", "fight", "kakera"])
+	check("教えたら部品が出る", g.ui_unlocked("enemy") and g.ui_unlocked("log") and g.ui_unlocked("archive"))
+	# 安全網：1階では倒れない
+	g.damage_player(999, "テスト")
+	check("安全網: 1階ではHP1で踏みとどまる", g.state == Game.State.PLAY and g.player.hp == 1)
+	# 雨：ミズカゲが来たら教える
+	g.floor_turn = g.rain_limit() - 1
+	g.act({"type": "wait"})
+	check("雨が来たら「逃げて」を教える", g.take_events().any(func(e): return e.type == "tutorial" and e.id == "rain"))
+	# 2階からは安全網なし
+	g.enter_floor(1)
+	g.damage_player(999, "テスト")
+	check("2階からは倒れる", g.state == Game.State.DEAD)
+	# 床の色づき
+	g = Game.new(13)
+	g.grant_fragment("door")
+	var c1 := g.floor_color
+	g.grant_fragment("window")
+	check("カケラを拾うたびに床が色づく", c1 > 0.0 and g.floor_color > c1)
+	g.grant_fragment("door")
+	check("同じカケラでは色づかない", is_equal_approx(g.floor_color, minf(1.0, c1 * 2)))
+	g.enter_floor(1)
+	check("階が変わると灰色に戻る", g.floor_color == 0.0)
 
 
 ## 簡易ボット：近くの敵を殴り、それ以外は階段へ。例外が出ないかと難しさの目安

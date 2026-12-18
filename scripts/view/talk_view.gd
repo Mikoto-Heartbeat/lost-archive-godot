@@ -18,6 +18,8 @@ const LIGHT_COLORS := {
 
 var audio: Audio
 var font_talk: Font
+## true のときは探索画面の上に重ねて出す（チュートリアル用）。背景を黒く塗らず、少し暗くするだけ
+var overlay := false
 
 var _lines: Array = []
 var _i := -1
@@ -115,6 +117,7 @@ func play(talk_id: String) -> void:
 
 ## 台本を直接渡して再生（能力完成時の一言など）
 func play_data(data: Dictionary) -> void:
+	overlay = data.get("overlay", false)
 	_lines = data.lines.duplicate(true)
 	_title.text = data.get("title", "")
 	_i = -1
@@ -129,7 +132,9 @@ func play_data(data: Dictionary) -> void:
 	set_process(true)
 	_clear_choices()
 	var bgm: String = data.get("bgm", "talk")
-	if bgm == "rain_amb":
+	if bgm == "keep":
+		pass  # 探索中の音楽をそのまま流す
+	elif bgm == "rain_amb":
 		audio.bgm("")
 		audio.rain(0.5)
 	else:
@@ -179,6 +184,10 @@ func _light_factor() -> float:
 
 
 func _draw() -> void:
+	if overlay:
+		# 重ね表示：マップが見えるよう、うっすら暗くするだけ。光も雨も描かない
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.02, 0.35))
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.01))
 	# 雨（ごく薄く）
 	for d in _rain_drops:

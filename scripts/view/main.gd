@@ -85,11 +85,12 @@ func _build_title() -> void:
 
 func _start() -> void:
 	audio.sfx("map_menu")
-	game = Game.new(randi())
+	game = Game.new(randi(), false, true)  # 新しく始めるときはチュートリアルあり
 	play.bind(game)
 	archive.game = game
-	play.refresh()
 	_queue.clear()
+	play._drain()  # 1階に入った出来事（最初のチュートリアル「歩く」など）を、オープニングのあとに回す
+	play.refresh()
 	_play_talk("opening")
 
 
@@ -101,7 +102,7 @@ func _set_mode(m: String) -> void:
 	talk.visible = m == "talk"
 	archive.visible = m == "archive"
 	end_panel.visible = m == "end"
-	play.visible = m in ["play", "archive", "end"]
+	play.visible = m in ["play", "archive", "end"] or (m == "talk" and talk.overlay)
 	play.active = m == "play"
 	if m == "title":
 		audio.bgm("rain")
@@ -115,6 +116,7 @@ func _set_mode(m: String) -> void:
 
 
 func _play_talk(id: String) -> void:
+	talk.overlay = id.begins_with("tut_")  # チュートリアルは探索画面に重ねる
 	_set_mode("talk")
 	talk.play(id)
 
@@ -151,11 +153,14 @@ func _flush_queue() -> void:
 		"trace":
 			audio.sfx("find_kakera", 0.6)
 			_flush_queue()
+		"tutorial":
+			_play_talk("tut_" + e.id)
 		_:
 			_flush_queue()
 
 
 func _open_archive() -> void:
+	play.tutorial_pressed("archive")
 	_set_mode("archive")
 	archive.open()
 
@@ -164,6 +169,7 @@ func _open_archive() -> void:
 func _on_crafted(id: String) -> void:
 	var a := DB.ability(id)
 	audio.sfx("skill_opened")
+	talk.overlay = false
 	_set_mode("talk")
 	talk.play_data({
 		"title": "能力「%s」" % a.name,

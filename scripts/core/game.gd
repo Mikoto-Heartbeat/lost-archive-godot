@@ -11,6 +11,8 @@ const DIRS: Array[Vector2i] = [
 	Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1),
 ]
 const BOOK_EFFECTS := ["全回復", "ワープ", "爆発", "混乱"]
+## チュートリアルで教える順番。1回に1つだけ、前のを教え終わってから次へ進む
+const TUTORIAL_ORDER := ["walk", "nozokime", "fight", "kakera"]
 
 
 class Enemy:
@@ -72,6 +74,15 @@ var abilities := {}
 var seen_talks := {}
 var deaths := 0
 
+## フロアの色づき（0＝灰色のまま、1＝色が戻りきった）。カケラを拾うたびに少し増え、階が変わると灰色に戻る
+var floor_color := 0.0
+
+# ── チュートリアル（少年の声が、1つずつ教える） ──
+## true のときだけ動く。テストやボットは false のまま（いつものゲームと同じ）
+var tutorial := false
+## 教え終わったこと（id → true）。倒れても残るので、同じことは二度教えない
+var tut_done := {}
+
 var hidden := 0
 var hide_used := false
 var _wait_streak := 0
@@ -80,7 +91,8 @@ var _next_id := 1
 var _dist := PackedInt32Array()
 
 
-func _init(seed_value: int, skip_floor := false) -> void:
+func _init(seed_value: int, skip_floor := false, with_tutorial := false) -> void:
+	tutorial = with_tutorial
 	DB.ensure()
 	rng = Rng.new(seed_value)
 	explored.resize(Dungeon.W * Dungeon.H)
@@ -114,6 +126,7 @@ func restart_run() -> void:
 func enter_floor(n: int) -> void:
 	floor_no = n
 	floor_turn = 0
+	floor_color = 0.0
 	level = Dungeon.generate(rng)
 	enemies.clear()
 	items.clear()
@@ -146,12 +159,14 @@ func enter_floor(n: int) -> void:
 			items.append({"pos": p, "item": random_item()})
 	_place_fragments()
 	_place_story(def, start_idx, others)
+	_place_tutorial(start_idx)
 	say(def.intro)
 	if abilities.has("umbrella"):
 		say("約束の傘が、雨を少し遠ざけている。")
 	events.append({"type": "floor", "floor": n})
 	update_visibility()
 	plan_intents()
+	_check_tutorial()
 
 
 func _place_story(def: Dictionary, start_idx: int, others: Array) -> void:
@@ -180,6 +195,28 @@ func _place_story(def: Dictionary, start_idx: int, others: Array) -> void:
 				break
 
 
+## チュートリアル中の1階には、教え役のノゾキメを1体だけ「始まりの部屋にいちばん近い部屋」に置く
+func _place_tutorial(start_idx: int) -> void:
+	if not tutorial or floor_no != 0 or tut_done.has("nozokime"):
+		return
+	var sr: Rect2i = level.rooms[start_idx]
+	var best := -1
+	var bd := INF
+	for i in level.rooms.size():
+		if i == start_idx:
+			continue
+		var d := (Vector2(level.rooms[i].get_center()) - Vector2(sr.get_center())).length()
+		if d < bd:
+			bd = d
+			best = i
+	if best < 0:
+		return
+	for k in int(DB.bal.tutorial.get("nozokime_1f", 1)):
+		var p = _random_free_in(level.rooms[best])
+		if p != null:
+			spawn_enemy("nozokime", p)
+
+
 func _is_open_spot(c: Vector2i) -> bool:
 	return is_free(c.x, c.y) and c != level.stairs and item_at(c) == null and fragment_at(c) == null
 
@@ -187,6 +224,8 @@ func _is_open_spot(c: Vector2i) -> bool:
 ## このフロアで雨の強敵が来るターン（能力で延びる）
 func rain_limit() -> int:
 	var limit: int = int(DB.floors()[floor_no].rain_limit)
+	if tutorial_floor():
+		limit = int(DB.bal.tutorial.rain_limit_1f)  # 雨を体験できるよう、チュートリアルの1階だけ早めに来る
 	if abilities.has("umbrella"):
 		limit *= 2
 	if abilities.has("shelter"):
@@ -256,6 +295,7 @@ func grant_fragment(id: String) -> void:
 		say("カケラ「%s」の気配がした。（もう持っている）" % name)
 		return
 	fragments[id] = true
+	floor_color = minf(1.0, floor_color + float(DB.bal.get("floor_color_per_fragment", 0.34)))
 	say("カケラ「%s」を手に入れた。アーカイブに記録された。" % name)
 	events.append({"type": "fragment", "id": id})
 
@@ -544,6 +584,12 @@ func reveal_mimic(e: Enemy, bite: bool) -> void:
 
 func damage_player(dmg: int, by: String, from := Vector2i(-1, -1)) -> void:
 	player.hp -= dmg
+	# 安全網：チュートリアルの1階では倒れない（HPは1で踏みとどまる）
+	if player.hp <= 0 and tutorial_floor() and deaths == 0:
+		player.hp = 1
+		say("%sの攻撃。……ぎりぎりで、踏みとどまった。" % by)
+		events.append({"type": "hit", "pos": player.pos, "dmg": dmg, "who": "player", "from": from})
+		return
 	say("%sの攻撃。%dのダメージを受けた。" % [by, dmg])
 	events.append({"type": "hit", "pos": player.pos, "dmg": dmg, "who": "player", "from": from})
 	if player.hp <= 0:
@@ -732,6 +778,71 @@ func _end_turn() -> void:
 	_check_story()
 	update_visibility()
 	plan_intents()
+	_check_tutorial()
+
+
+# ───────── チュートリアル ─────────
+
+## チュートリアルの1階にいる間は true（雨が早めに来る・倒れない）
+func tutorial_floor() -> bool:
+	return tutorial and floor_no == 0
+
+
+## 次に教えることの条件がそろったら、出来事 {"type": "tutorial", "id": …} を出す。1ターンに1つだけ
+func _check_tutorial() -> void:
+	if not tutorial or state != State.PLAY:
+		return
+	for id in TUTORIAL_ORDER:
+		if tut_done.has(id):
+			continue
+		if _tutorial_ready(id):
+			_fire_tutorial(id)
+			return
+		break  # 順番を守る：前のを教えるまで、次は教えない
+	# 雨だけは順番の外。来たらすぐ教える（逃げるしかないので）
+	if not tut_done.has("rain") and _tutorial_ready("rain"):
+		_fire_tutorial("rain")
+
+
+func _tutorial_ready(id: String) -> bool:
+	match id:
+		"walk":
+			return true
+		"nozokime":
+			for e in enemies:
+				if e.kind == "nozokime" and e.disguise == "" and is_visible(e.pos):
+					return true
+		"fight":
+			for e in enemies:
+				if e.kind != "mizukage" and e.disguise == "" and is_visible(e.pos) and _cheb(e.pos, player.pos) <= 2:
+					return true
+		"kakera":
+			return not fragments.is_empty() or not abilities.is_empty()
+		"rain":
+			return enemies.any(func(e): return e.kind == "mizukage")
+	return false
+
+
+func _fire_tutorial(id: String) -> void:
+	tut_done[id] = true
+	events.append({"type": "tutorial", "id": id})
+
+
+## 画面の部品を出してよいか。チュートリアルでなければ全部出す
+## enemy=左の敵の欄 / log=ログ / status=レベル・攻撃・経験 / yume=ユメの顔 / archive=アーカイブと能力 / clock=雨の時計
+func ui_unlocked(part: String) -> bool:
+	if not tutorial:
+		return true
+	match part:
+		"enemy":
+			return tut_done.has("nozokime") or tut_done.has("fight")
+		"log", "status", "yume":
+			return tut_done.has("fight")
+		"archive":
+			return tut_done.has("kakera") or not abilities.is_empty()
+		"clock":
+			return tut_done.has("rain") or rain_level() != "light"
+	return true
 
 
 func _check_story() -> void:
