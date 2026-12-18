@@ -43,11 +43,12 @@
 ```
 data/balance.json      数値の表（HP・攻撃・雨の上限・敵・アイテム・フロア）。F5で即反映
 data/fragments.json    カケラと能力（レシピ・効果・一文）
-data/talk/*.json       会話の台本（opening / discovery / brother1 / brother2 / clear）
+data/talk/*.json       会話の台本（opening / discovery / brother1 / brother2 / clear / tut_*＝チュートリアル）
 scripts/core/          ゲームのルール。画面に触らない（rng / dungeon / db / game）
 scripts/view/          画面（main / play_screen / map_view / talk_view / archive_view / audio / ui_kit）
 tests/test_core.gd     ルールの自動テストと簡易ボット
 tools/screenshot.gd    画面写真を撮る確認用
+tools/screenshot_tutorial.gd  チュートリアルの画面写真を撮る確認用
 ```
 
 テスト：`godot --headless --path . --script res://tests/test_core.gd`
@@ -69,6 +70,22 @@ tools/screenshot.gd    画面写真を撮る確認用
 | `{"flash": true}` | 画面が真っ白に光る |
 | `"fade": true` | 文字がゆっくり消える |
 | `{"choice": [{"text": "…", "reply": [ … ]}]}` | ユメの発言を選ぶ。相手が答えて共通の続きへ |
+
+## チュートリアル（新しく始めたときだけ）
+
+少年の声が、1回に1つだけ教えます。台詞は `data/talk/tut_*.json`（仮文）。話者名は「？？？」なので、名前が決まったら `"who"` を書き換えるだけで差し替わります。
+
+| 順番 | いつ | 教えること | 光るボタン | 出てくる部品 |
+|---|---|---|---|---|
+| 1 歩く `tut_walk` | オープニングのすぐあと | 移動 | 十字キー（3歩で消える） | （最初はマップ・HP・カケラ数・コマンドだけ） |
+| 2 ノゾキメ `tut_nozokime` | 初めてノゾキメが見えた | 視線と角 | ― | 左の敵の欄 |
+| 3 戦う `tut_fight` | 敵が2マス以内に来た | 歩いて攻撃 | 十字キー（1回攻撃で消える） | ログ・Lv/攻撃/経験・ユメ |
+| 4 カケラ `tut_kakera` | 初めてカケラを持った | アーカイブ | アーカイブ（開くと消える） | アーカイブ・能力の欄 |
+| 雨 `tut_rain` | 雨の強敵（ミズカゲ）が来た | 倒せない、逃げる | 階段（登ると消える） | 雨の時計（強い雨になったときにも出る） |
+
+- 1階には教え役のノゾキメが1体だけ増え、1階では倒れません（HP1で踏みとどまる）。雨も1階だけ早めに来ます（`balance.json` の `tutorial`）
+- 床の色づき：灰色の床に、カケラを拾うたび色のある床（`floor_tile.png`）が少しずつ重なります。1つで `floor_color_per_fragment`（0.34）ずつ。階が変わると灰色に戻ります
+- テストやボットはチュートリアルなし（`Game.new(seed)`）。チュートリアルありは `Game.new(seed, false, true)`
 
 ## 桜井政博さんの原則（sakurai-skill）をどこに使ったか
 

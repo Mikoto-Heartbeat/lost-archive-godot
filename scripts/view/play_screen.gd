@@ -41,6 +41,15 @@ var _side: Label
 var _hide_btn: Button
 var _debug_label: Label
 var _tex := {}
+## 段階表示する部品のまとまり（名前 → 部品の配列）。名前は Game.ui_unlocked() と同じ
+var _parts := {}
+## 光らせているボタン（チュートリアルで「次に押すもの」）と、光が消える条件
+var _glow: Array = []
+var _glow_until := ""
+var _glow_steps := 0
+var _dpad: Array = []
+var _archive_btn: Button
+var _stairs_btn: Button
 var debug := false
 
 
@@ -61,6 +70,7 @@ func _ready() -> void:
 	_enemy_name = UiKit.label(nb, Vector2(18, 12), "", 34)
 	_enemy_img = UiKit.paper_card(self, Rect2(20, 104, 380, 330))
 	var ib := UiKit.panel(self, Rect2(20, 446, 380, 150))
+	_parts["enemy"] = [nb, _enemy_img.get_parent(), ib]
 	_enemy_hp = _bar(ib, Rect2(16, 14, 348, 18), Color(1, 0.45, 0.4))
 	_enemy_info = UiKit.label(ib, Vector2(16, 42), "", 19, Color(0.8, 0.82, 0.86))
 	_enemy_info.size = Vector2(348, 100)
@@ -71,6 +81,7 @@ func _ready() -> void:
 	_log.size = Vector2(348, 400)
 	_log.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	_log.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_parts["log"] = [lb]
 
 	# ── 中央 ──
 	var sb := UiKit.panel(self, Rect2(420, 20, 1080, 86))
@@ -82,19 +93,23 @@ func _ready() -> void:
 	_clock.size = Vector2(78, 78)
 	_clock.draw.connect(_draw_clock)
 	sb.add_child(_clock)
+	_parts["clock"] = [_clock]
 
 	var mf := UiKit.panel(self, Rect2(420, 114, 1080, 744))
 	map = MapView.new()
 	map.position = Vector2(20, 8)
 	map.font = get_theme_default_font()
 	map.tex_floor = load("res://assets/img/bg/floor_tile_gray.png")
+	map.tex_floor_color = load("res://assets/img/bg/floor_tile.png")  # カケラで戻ってくる「色のある床」
 	map.tex_bg = load("res://assets/img/bg/dungeon_bg.jpg")
 	mf.add_child(map)
 
 	var cb := UiKit.panel(self, Rect2(420, 866, 1080, 194))
 	UiKit.button(cb, Rect2(14, 14, 170, 78), "使う [U]").pressed.connect(func(): _do({"type": "use", "index": selected}))
 	UiKit.button(cb, Rect2(194, 14, 170, 78), "投げる [T]").pressed.connect(func(): _do({"type": "throw", "index": selected}))
-	UiKit.button(cb, Rect2(14, 102, 170, 78), "アーカイブ\n[Tab]", 20).pressed.connect(func(): _open_archive())
+	_archive_btn = UiKit.button(cb, Rect2(14, 102, 170, 78), "アーカイブ\n[Tab]", 20)
+	_archive_btn.pressed.connect(func(): _open_archive())
+	_parts["archive"] = [_archive_btn]
 	UiKit.button(cb, Rect2(194, 102, 170, 78), "足踏み [S]").pressed.connect(func(): _do({"type": "wait"}))
 	for i in 8:
 		var b := UiKit.button(cb, Rect2(378 + (i / 4) * 222, 10 + (i % 4) * 40, 214, 36), "", 18)
@@ -112,16 +127,20 @@ func _ready() -> void:
 		var b := UiKit.button(cb, Rect2(842 + (k % 3) * 76, 8 + (k / 3) * 60, 70, 56), keys[k][0], 22)
 		var d: Vector2i = keys[k][1]
 		b.pressed.connect(func(): _do({"type": "wait"} if d == Vector2i.ZERO else {"type": "move", "dir": d}))
+		if d != Vector2i.ZERO:
+			_dpad.append(b)
 
 	# ── 右列 ──
 	var yb := UiKit.panel(self, Rect2(1520, 20, 380, 72))
 	UiKit.label(yb, Vector2(18, 12), "ユメ", 34)
 	_yume_img = UiKit.paper_card(self, Rect2(1520, 104, 380, 470))
+	_parts["yume"] = [yb, _yume_img.get_parent()]
 	var rb := UiKit.panel(self, Rect2(1520, 586, 380, 474))
 	_side = UiKit.label(rb, Vector2(16, 10), "", 20)
 	_side.size = Vector2(348, 340)
 	_side.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	UiKit.button(rb, Rect2(14, 356, 170, 50), "階段 [Enter]", 19).pressed.connect(func(): _do({"type": "descend"}))
+	_stairs_btn = UiKit.button(rb, Rect2(14, 356, 170, 50), "階段 [Enter]", 19)
+	_stairs_btn.pressed.connect(func(): _do({"type": "descend"}))
 	_hide_btn = UiKit.button(rb, Rect2(194, 356, 170, 50), "かくれんぼ [H]", 19)
 	_hide_btn.pressed.connect(func(): _do({"type": "hide"}))
 	UiKit.label(rb, Vector2(16, 416), "Shift+方向：向きだけ変える　F1：デバッグ", 15, Color(0.55, 0.57, 0.65))
@@ -152,6 +171,12 @@ func bind(g: Game) -> void:
 	map.snap_all()
 	selected = 0
 	_focus_enemy = -1
+	_set_glow([], "")
+	# 新しいゲームでは、まだ出していない部品をいったん隠す（出すときは、ふっと表示）
+	for k in _parts:
+		for c in _parts[k]:
+			c.visible = g.ui_unlocked(k)
+			c.modulate.a = 1.0
 	refresh()
 
 
@@ -181,7 +206,8 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 	elif k == KEY_H:
 		_do({"type": "hide"})
 	elif k == KEY_TAB:
-		_open_archive()
+		if game.ui_unlocked("archive"):
+			_open_archive()
 	elif k == KEY_F1:
 		debug = not debug
 		map.debug_reveal = debug
@@ -253,6 +279,11 @@ func _process(_delta: float) -> void:
 		var a := _buffered
 		_buffered = {}
 		_do(a)
+	# 次に押すボタンを、ゆっくり明滅させる
+	if not _glow.is_empty():
+		var k := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 4.0)
+		for b in _glow:
+			b.self_modulate = Color.WHITE.lerp(Color(2.4, 2.0, 0.6), k)
 	if active:
 		_clock.queue_redraw()
 
@@ -263,9 +294,14 @@ func _drain() -> void:
 		match e.type:
 			"step":
 				audio.footstep()
+				if _glow_until == "walk":
+					_glow_steps += 1
+					if _glow_steps >= 3:
+						_set_glow([], "")
 			"attack":
 				if not e.get("enemy", false):
 					_focus_enemy = map._id_at(e.to)
+					tutorial_pressed("attack")
 				else:
 					_focus_enemy = map._id_at(e.from)
 			"hit":
@@ -291,8 +327,55 @@ func _drain() -> void:
 				audio.rain(0.25)
 				audio.bgm("explore")
 				map.floor_tint = Color(1, 1, 1).lerp(Color(0.62, 0.64, 0.68), game.floor_no / 3.0)
+				tutorial_pressed("descend")
+			"tutorial":
+				_on_tutorial(e.id)
+				story.emit(e)
 			"talk", "clear", "dead", "ability", "trace":
 				story.emit(e)
+
+
+# ───────── チュートリアル：次に押すボタンを光らせる ─────────
+
+func _on_tutorial(id: String) -> void:
+	match id:
+		"walk":
+			_set_glow(_dpad, "walk")  # 3歩あるいたら消える
+		"fight":
+			_set_glow(_dpad, "attack")  # 1回攻撃したら消える
+		"kakera":
+			_set_glow([_archive_btn], "archive")  # アーカイブを開いたら消える
+		"rain":
+			_set_glow([_stairs_btn], "descend")  # 階段を登ったら消える
+		_:
+			_set_glow([], "")
+
+
+func _set_glow(btns: Array, until: String) -> void:
+	for b in _glow:
+		b.self_modulate = Color.WHITE
+	_glow = btns
+	_glow_until = until
+	_glow_steps = 0
+
+
+## 光らせていたボタンが押されたら、光を消す
+func tutorial_pressed(what: String) -> void:
+	if _glow_until == what:
+		_set_glow([], "")
+
+
+## まだ隠れている部品が出てよくなったら、ふっと表示する
+func _update_parts() -> void:
+	for k in _parts:
+		var on := game.ui_unlocked(k)
+		for c in _parts[k]:
+			if on and not c.visible:
+				c.visible = true
+				c.modulate.a = 0.0
+				create_tween().tween_property(c, "modulate:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+			elif not on:
+				c.visible = false
 
 
 # ───────── 表示の更新 ─────────
@@ -306,8 +389,11 @@ func refresh() -> void:
 	var need := "—"
 	if p.lvl < DB.bal.level_exp.size():
 		need = str(int(DB.bal.level_exp[p.lvl]))
-	_status.text = "灰色 %dF / %d　Lv.%d　攻撃 %d　経験 %d/%s" % [g.floor_no + 1, floors, p.lvl, p.atk, p.exp, need]
-	_status.text = _status.text  # 1行目
+	_update_parts()
+	if g.ui_unlocked("status"):
+		_status.text = "灰色 %dF / %d　Lv.%d　攻撃 %d　経験 %d/%s" % [g.floor_no + 1, floors, p.lvl, p.atk, p.exp, need]
+	else:
+		_status.text = "灰色 %dF / %d" % [g.floor_no + 1, floors]  # チュートリアルの最初は、階だけ
 	_hp_bar.max_value = p.max_hp
 	_hp_bar.value = p.hp
 	_hp_bar.position = Vector2(560, 50)
@@ -368,12 +454,13 @@ func refresh() -> void:
 	for id in DB.fragment_ids():
 		if g.fragments.has(id):
 			s += "　◆ %s\n" % DB.fragment(id).name
-	s += "\n能力\n"
-	if g.abilities.is_empty():
-		s += "　（まだない。Tabで合成）\n"
-	for a in DB.abilities():
-		if g.abilities.has(a.id):
-			s += "　★ %s\n" % a.name
+	if g.ui_unlocked("archive"):  # 能力の欄は、カケラを教えてから出す
+		s += "\n能力\n"
+		if g.abilities.is_empty():
+			s += "　（まだない。Tabで合成）\n"
+		for a in DB.abilities():
+			if g.abilities.has(a.id):
+				s += "　★ %s\n" % a.name
 	_side.text = s
 	_hide_btn.visible = g.abilities.has("hide")
 	_debug_label.text = "［デバッグ］F2:回復 F3:カケラ全部 F4:次の階 F5:数値読み直し F6:雨の直前　turn %d / 雨 %d" % [g.floor_turn, g.rain_limit()] if debug else ""
